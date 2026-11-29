@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -238,6 +238,24 @@ export default function AdminDashboardClient() {
   const [candDesc, setCandDesc] = useState("");
   const [candPhoto, setCandPhoto] = useState<File | null>(null);
 
+  // Edit Candidate Profile modal state
+  const [editingCandidate, setEditingCandidate] = useState<{
+    candidate: CandidateItem;
+    eventTitle: string;
+  } | null>(null);
+  const [editCandNumber, setEditCandNumber] = useState(1);
+  const [editCandName, setEditCandName] = useState("");
+  const [editCandDesc, setEditCandDesc] = useState("");
+  const [editCandPhotoFile, setEditCandPhotoFile] = useState<File | null>(null);
+  const [editCandPhotoPreviewUrl, setEditCandPhotoPreviewUrl] = useState<
+    string | null
+  >(null);
+  const [editCandRemovePhoto, setEditCandRemovePhoto] = useState(false);
+  const [editCandPhotoImgError, setEditCandPhotoImgError] = useState(false);
+  const [savingCandidate, setSavingCandidate] = useState(false);
+  const [editCandError, setEditCandError] = useState<string | null>(null);
+  const editCandPhotoInputRef = useRef<HTMLInputElement | null>(null);
+
   // Simulator form state
   const [simAmount, setSimAmount] = useState("");
   const [simRrn, setSimRrn] = useState("");
@@ -303,6 +321,18 @@ export default function AdminDashboardClient() {
     loadOverview();
   }, [loadOverview]);
 
+  useEffect(() => {
+    if (!editCandPhotoFile) {
+      setEditCandPhotoPreviewUrl(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(editCandPhotoFile);
+    setEditCandPhotoPreviewUrl(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [editCandPhotoFile]);
+
   function openDeleteEventModal(ev: EventItem) {
     setDeletingEvent(ev);
     setDeleteConfirmSlug("");
@@ -329,6 +359,9 @@ export default function AdminDashboardClient() {
 
       setDeletingEvent(null);
       if (editingEvent?.id === deletedId) setEditingEvent(null);
+      if (editingCandidate?.candidate.eventId === deletedId) {
+        closeCandidateSettings();
+      }
       if (candEventId === deletedId) setCandEventId("");
       if (simEventId === deletedId) setSimEventId("");
       if (printEventId === deletedId) setPrintEventId("");
@@ -507,6 +540,71 @@ export default function AdminDashboardClient() {
     await loadOverview();
   }
 
+  function clearSelectedCandidatePhoto() {
+    setEditCandPhotoFile(null);
+    if (editCandPhotoInputRef.current) {
+      editCandPhotoInputRef.current.value = "";
+    }
+  }
+
+  function openCandidateSettings(ev: EventItem, candidate: CandidateItem) {
+    setEditingCandidate({ candidate, eventTitle: ev.title });
+    setEditCandNumber(candidate.number);
+    setEditCandName(candidate.name);
+    setEditCandDesc(candidate.description ?? "");
+    clearSelectedCandidatePhoto();
+    setEditCandRemovePhoto(false);
+    setEditCandPhotoImgError(false);
+    setEditCandError(null);
+  }
+
+  function closeCandidateSettings() {
+    setEditingCandidate(null);
+    clearSelectedCandidatePhoto();
+    setEditCandRemovePhoto(false);
+    setEditCandError(null);
+  }
+
+  async function handleSaveCandidateSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingCandidate) return;
+
+    setSavingCandidate(true);
+    setEditCandError(null);
+    try {
+      const formData = new FormData();
+      formData.append("number", String(editCandNumber));
+      formData.append("name", editCandName);
+      formData.append("description", editCandDesc);
+      if (editCandPhotoFile) {
+        formData.append("photo", editCandPhotoFile);
+      } else if (editCandRemovePhoto) {
+        formData.append("removePhoto", "true");
+      }
+
+      const res = await fetch(
+        `/api/admin/candidates/${editingCandidate.candidate.id}`,
+        {
+          method: "PATCH",
+          body: formData,
+        }
+      );
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setEditCandError(json.error ?? "Gagal memperbarui profil kandidat.");
+        return;
+      }
+
+      closeCandidateSettings();
+      notify("ok", "Profil kandidat berhasil diperbarui.");
+      await loadOverview();
+    } catch {
+      setEditCandError("Gangguan jaringan saat menyimpan profil kandidat.");
+    } finally {
+      setSavingCandidate(false);
+    }
+  }
+
   async function handleDeleteCandidate(id: string) {
     const res = await fetch(`/api/admin/candidates/${id}`, {
       method: "DELETE",
@@ -515,6 +613,9 @@ export default function AdminDashboardClient() {
     if (!res.ok) {
       notify("err", json.error ?? "Gagal menghapus kandidat.");
       return;
+    }
+    if (editingCandidate?.candidate.id === id) {
+      closeCandidateSettings();
     }
     notify("ok", "Kandidat dihapus.");
     await loadOverview();
@@ -1551,29 +1652,70 @@ export default function AdminDashboardClient() {
                   </div>
 
                   <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {ev.candidates.map((c) => (
-                      <div
-                        key={c.id}
-                        className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs"
-                      >
-                        <div>
-                          <div className="font-bold text-slate-900">
-                            No. {c.number} — {c.name}
+                    {ev.candidates.map((c) => {
+                      const thumbKey = c.photoUrl
+                        ? `cand:${c.photoUrl}`
+                        : null;
+                      const showThumb =
+                        Boolean(c.photoUrl) &&
+                        (!thumbKey || !failedThumbIds[thumbKey]);
+                      return (
+                        <div
+                          key={c.id}
+                          className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-400">
+                              {showThumb && c.photoUrl ? (
+                                <img
+                                  src={c.photoUrl}
+                                  alt={c.name}
+                                  onError={() => {
+                                    if (thumbKey) {
+                                      setFailedThumbIds((prev) => ({
+                                        ...prev,
+                                        [thumbKey]: true,
+                                      }));
+                                    }
+                                  }}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <span>#{c.number}</span>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="truncate font-bold text-slate-900">
+                                No. {c.number} — {c.name}
+                              </div>
+                              <div className="text-slate-500">
+                                {c.totalVotes} suara sah
+                              </div>
+                            </div>
                           </div>
-                          <div className="text-slate-500">
-                            {c.totalVotes} suara sah
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openCandidateSettings(ev, c)}
+                              className="rounded-lg p-1.5 text-slate-500 transition hover:bg-cyan-50 hover:text-cyan-700"
+                              title="Edit profil & foto kandidat"
+                              aria-label={`Edit profil kandidat ${c.name}`}
+                            >
+                              <Settings className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCandidate(c.id)}
+                              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                              title="Hapus kandidat"
+                              aria-label={`Hapus kandidat ${c.name}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCandidate(c.id)}
-                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-                          title="Hapus kandidat"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               ))}
@@ -2120,6 +2262,216 @@ export default function AdminDashboardClient() {
                   className="rounded-xl bg-gradient-to-r from-[#1C3458] to-[#0E7490] px-5 py-2.5 text-xs font-semibold text-white transition hover:from-[#152845] hover:to-[#0891B2] disabled:opacity-60"
                 >
                   {savingSettings ? "Menyimpan..." : "Simpan Pengaturan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Candidate Profile Settings Modal */}
+      {editingCandidate && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+          <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold uppercase tracking-wider text-cyan-700">
+                  Pengaturan Profil Kandidat
+                </span>
+                <h2 className="mt-0.5 text-lg font-bold text-slate-900">
+                  No. {editingCandidate.candidate.number} —{" "}
+                  {editingCandidate.candidate.name}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {editingCandidate.eventTitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeCandidateSettings}
+                className="rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Tutup profil kandidat"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveCandidateSettings}
+              className="mt-5 space-y-4"
+            >
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nomor Urut
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={editCandNumber}
+                    onChange={(e) => setEditCandNumber(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cyan-600 focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nama Kandidat
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editCandName}
+                    onChange={(e) => setEditCandName(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cyan-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Visi / Deskripsi Singkat
+                </label>
+                <textarea
+                  rows={3}
+                  value={editCandDesc}
+                  onChange={(e) => setEditCandDesc(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cyan-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Foto Kandidat
+                </label>
+
+                <div className="mt-1.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  {editCandPhotoPreviewUrl ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <img
+                          src={editCandPhotoPreviewUrl}
+                          alt="Preview foto kandidat baru"
+                          className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 bg-white object-cover"
+                        />
+                        <div className="min-w-0 text-[11px] text-slate-700">
+                          <div className="font-semibold text-emerald-700">
+                            Foto baru siap disimpan
+                          </div>
+                          {editCandPhotoFile && (
+                            <div className="truncate text-slate-500">
+                              {editCandPhotoFile.name}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={clearSelectedCandidatePhoto}
+                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
+                      >
+                        Batalkan
+                      </button>
+                    </div>
+                  ) : editingCandidate.candidate.photoUrl &&
+                    !editCandRemovePhoto ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        {editCandPhotoImgError ? (
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-600">
+                            <AlertTriangle className="h-5 w-5" />
+                          </div>
+                        ) : (
+                          <img
+                            src={editingCandidate.candidate.photoUrl}
+                            alt={editingCandidate.candidate.name}
+                            onError={() => setEditCandPhotoImgError(true)}
+                            className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 bg-white object-cover"
+                          />
+                        )}
+                        <span
+                          className={`text-[11px] ${
+                            editCandPhotoImgError
+                              ? "font-medium text-amber-700"
+                              : "text-slate-600"
+                          }`}
+                        >
+                          {editCandPhotoImgError
+                            ? "Foto lama tidak ditemukan di server. Unggah foto baru di bawah atau hapus foto."
+                            : "Foto profil aktif. Pilih file baru di bawah jika ingin mengganti."}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditCandRemovePhoto(true)}
+                        className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-100"
+                      >
+                        Hapus Foto
+                      </button>
+                    </div>
+                  ) : editCandRemovePhoto ? (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[11px] font-medium text-amber-700">
+                        Foto kandidat akan dihapus saat profil disimpan.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setEditCandRemovePhoto(false)}
+                        className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100"
+                      >
+                        Batalkan Hapus
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                        <ImageIcon className="h-5 w-5" />
+                      </div>
+                      <span className="text-[11px] text-slate-500">
+                        Belum ada foto kandidat. Pilih file untuk menambahkan.
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <input
+                  ref={editCandPhotoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    setEditCandPhotoFile(file);
+                    if (file) {
+                      setEditCandRemovePhoto(false);
+                    }
+                  }}
+                  className="mt-2 block w-full text-xs text-slate-600"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Format PNG, JPG, atau WEBP (maks. 5 MB).
+                </p>
+              </div>
+
+              {editCandError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                  {editCandError}
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={closeCandidateSettings}
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCandidate}
+                  className="rounded-xl bg-gradient-to-r from-[#1C3458] to-[#0E7490] px-5 py-2.5 text-xs font-semibold text-white transition hover:from-[#152845] hover:to-[#0891B2] disabled:opacity-60"
+                >
+                  {savingCandidate ? "Menyimpan..." : "Simpan Profil"}
                 </button>
               </div>
             </form>
