@@ -1,10 +1,16 @@
 import Link from "next/link";
 import { OrderStatus } from "@prisma/client";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, MessageCircle } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import {
+  DEFAULT_CONTACT_MESSAGE,
+  DEFAULT_CONTACT_NAME,
+  getSiteSettings,
+} from "@/lib/site-settings";
 import { getTurnstileConfig } from "@/lib/turnstile";
 import { expireStaleOrders } from "@/lib/unique-code";
+import { buildWhatsappUrl } from "@/lib/whatsapp";
 import EventVotingClient, {
   PublicEventData,
 } from "@/components/EventVotingClient";
@@ -42,7 +48,18 @@ export default async function EventSlugPage({
     notFound();
   }
 
-  await expireStaleOrders(prisma, event.id);
+  const [, contact] = await Promise.all([
+    expireStaleOrders(prisma, event.id),
+    getSiteSettings(),
+  ]);
+
+  const contactWhatsappUrl = contact.contactWhatsapp
+    ? buildWhatsappUrl(
+        contact.contactWhatsapp,
+        `${contact.contactDefaultMessage || DEFAULT_CONTACT_MESSAGE} (Event: ${event.title})`
+      )
+    : contact.whatsappUrl;
+  const contactLabel = contact.contactName || DEFAULT_CONTACT_NAME;
 
   const publicEvent: PublicEventData = {
     id: event.id,
@@ -113,6 +130,20 @@ export default async function EventSlugPage({
               </span>
             </div>
           </div>
+
+          {contactWhatsappUrl && (
+            <a
+              href={contactWhatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Hubungi ${contactLabel} (${contact.displayPhone ?? "WhatsApp"})`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Contact Person</span>
+              <span className="sm:hidden">Bantuan</span>
+            </a>
+          )}
         </div>
       </header>
 
@@ -122,6 +153,12 @@ export default async function EventSlugPage({
           turnstileSiteKey={turnstileSiteKey}
         />
       </main>
+
+      <footer className="border-t border-slate-200/80 bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-5 text-center text-xs text-slate-500 sm:px-6 lg:px-8">
+          Copyright © 2026 Votingin
+        </div>
+      </footer>
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   Copy,
   FileUp,
   Heart,
+  MessageCircle,
   QrCode,
   RefreshCw,
   XCircle,
@@ -54,10 +55,18 @@ export interface PayOrderDetail {
   } | null;
 }
 
+export interface PayContactPerson {
+  name: string;
+  displayPhone: string;
+  whatsappUrl: string;
+}
+
 export default function PayOrderClient({
   initialOrder,
+  contactPerson = null,
 }: {
   initialOrder: PayOrderDetail;
+  contactPerson?: PayContactPerson | null;
 }) {
   const [order, setOrder] = useState<PayOrderDetail>(initialOrder);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -567,6 +576,33 @@ export default function PayOrderClient({
               </span>
             </button>
           </form>
+        </div>
+      )}
+
+      {contactPerson && (
+        <div className="mt-6 flex flex-col justify-between gap-3 rounded-3xl border border-emerald-200/80 bg-emerald-50/70 p-5 sm:flex-row sm:items-center">
+          <div>
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-800">
+              <MessageCircle className="h-4 w-4" />
+              <span>Contact Person</span>
+            </div>
+            <p className="mt-1 text-xs text-slate-700 sm:text-sm">
+              Butuh bantuan pembayaran? Hubungi{" "}
+              <span className="font-semibold text-slate-900">
+                {contactPerson.name}
+              </span>{" "}
+              (<span className="font-mono">{contactPerson.displayPhone}</span>)
+            </p>
+          </div>
+          <a
+            href={contactPerson.whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700"
+          >
+            <MessageCircle className="h-4 w-4" />
+            <span>Chat WhatsApp</span>
+          </a>
         </div>
       )}
     </div>

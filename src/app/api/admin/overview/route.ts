@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
+import { getSiteSettings } from "@/lib/site-settings";
 import { expireStaleOrders } from "@/lib/unique-code";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export async function GET() {
     paidOrdersAgg,
     matchedMutationsAgg,
     ledgerAgg,
+    siteSettings,
   ] = await Promise.all([
     prisma.event.findMany({
       orderBy: { createdAt: "desc" },
@@ -81,6 +83,7 @@ export async function GET() {
       _sum: { voteQty: true },
       _count: true,
     }),
+    getSiteSettings(),
   ]);
 
   const totalPaidAmount = paidOrdersAgg.reduce(
@@ -156,5 +159,6 @@ export async function GET() {
       ...a,
       createdAt: a.createdAt.toISOString(),
     })),
+    siteSettings,
   });
 }

@@ -168,3 +168,11 @@ model UploadedFile {
 
   @@index([sha256])
 }
+
+model SiteSetting {
+  id                    String   @id @default("default")
+  contactName           String?
+  contactWhatsapp       String?
+  contactDefaultMessage String?
+  updatedAt             DateTime @updatedAt
+}

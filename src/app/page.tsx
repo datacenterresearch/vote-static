@@ -7,11 +7,13 @@ import {
   Eye,
   Heart,
   HelpCircle,
+  MessageCircle,
   QrCode,
   ShieldCheck,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { formatDateTimeId, formatRupiah } from "@/lib/format";
+import { DEFAULT_CONTACT_NAME, getSiteSettings } from "@/lib/site-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +96,7 @@ export default async function HomePage() {
     };
   }> = [];
 
+  const contactPromise = getSiteSettings();
   let dbError = false;
   try {
     events = await prisma.event.findMany({
@@ -116,6 +119,7 @@ export default async function HomePage() {
     dbError = true;
   }
 
+  const contact = await contactPromise;
   const now = new Date();
 
   function getEventStatus(startsAt: Date, endsAt: Date) {
@@ -176,6 +180,11 @@ export default async function HomePage() {
             <a href="#faq" className="transition hover:text-cyan-700">
               FAQ
             </a>
+            {contact.whatsappUrl && (
+              <a href="#kontak" className="transition hover:text-cyan-700">
+                Kontak
+              </a>
+            )}
           </nav>
         </div>
       </header>
@@ -460,12 +469,54 @@ export default async function HomePage() {
             ))}
           </div>
         </section>
+
+        {/* Contact Person Section */}
+        {contact.whatsappUrl && (
+          <section
+            id="kontak"
+            className="mx-auto max-w-6xl scroll-mt-20 px-4 pb-14 sm:px-6 lg:px-8"
+          >
+            <div className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-[#1C3458] p-6 text-white shadow-sm sm:p-8">
+              <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-cyan-400/20 blur-3xl" />
+              <div className="relative flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
+                <div className="max-w-xl">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-cyan-200">
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>Contact Person</span>
+                  </span>
+                  <h2 className="mt-3 text-xl font-bold tracking-tight sm:text-2xl">
+                    Butuh Bantuan? Hubungi{" "}
+                    {contact.contactName || DEFAULT_CONTACT_NAME}
+                  </h2>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
+                    Jika Anda mengalami kendala saat voting atau konfirmasi
+                    pembayaran QRIS, silakan hubungi WhatsApp resmi kami di{" "}
+                    <span className="font-mono font-semibold text-white">
+                      {contact.displayPhone}
+                    </span>
+                    .
+                  </p>
+                </div>
+
+                <a
+                  href={contact.whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center gap-2 rounded-2xl bg-emerald-500 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  <span>Chat via WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </section>
+        )}
       </main>
 
       {/* Footer */}
       <footer className="border-t border-slate-200/80 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-6 text-center text-xs text-slate-500 sm:px-6 lg:px-8">
-          © 2026 Votingin
+          Copyright © 2026 Votingin
         </div>
       </footer>
     </div>

@@ -2,6 +2,12 @@ import { OrderStatus } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { buildDynamicQrisPayload, generateQrisDataUrl } from "@/lib/qris";
+import {
+  DEFAULT_CONTACT_MESSAGE,
+  DEFAULT_CONTACT_NAME,
+  getSiteSettings,
+} from "@/lib/site-settings";
+import { buildWhatsappUrl } from "@/lib/whatsapp";
 import PayOrderClient, { PayOrderDetail } from "@/components/PayOrderClient";
 
 export const dynamic = "force-dynamic";
@@ -96,5 +102,23 @@ export default async function PayOrderPage({
       : null,
   };
 
-  return <PayOrderClient initialOrder={initialOrder} />;
+  const contact = await getSiteSettings();
+  const contactPerson =
+    contact.contactWhatsapp && contact.displayPhone
+      ? {
+          name: contact.contactName || DEFAULT_CONTACT_NAME,
+          displayPhone: contact.displayPhone,
+          whatsappUrl: buildWhatsappUrl(
+            contact.contactWhatsapp,
+            `${contact.contactDefaultMessage || DEFAULT_CONTACT_MESSAGE} (Order: ${order.id} - ${order.event.title})`
+          ),
+        }
+      : null;
+
+  return (
+    <PayOrderClient
+      initialOrder={initialOrder}
+      contactPerson={contactPerson}
+    />
+  );
 }

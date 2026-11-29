@@ -15,6 +15,7 @@ import {
   FlaskConical,
   Image as ImageIcon,
   LogOut,
+  MessageCircle,
   Plus,
   Printer,
   RefreshCw,
@@ -24,6 +25,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatDateTimeId, formatRupiah } from "@/lib/format";
+import {
+  buildWhatsappUrl,
+  formatWhatsappDisplay,
+  normalizeWhatsappNumber,
+} from "@/lib/whatsapp";
 
 interface CandidateItem {
   id: string;
@@ -150,6 +156,14 @@ interface AuditLogItem {
   createdAt: string;
 }
 
+interface SiteSettingsItem {
+  contactName: string | null;
+  contactWhatsapp: string | null;
+  contactDefaultMessage: string | null;
+  displayPhone: string | null;
+  whatsappUrl: string | null;
+}
+
 interface OverviewPayload {
   summary: {
     totalPaidAmount: number;
@@ -165,6 +179,7 @@ interface OverviewPayload {
   proofs: ProofItem[];
   heartbeats: HeartbeatItem[];
   auditLogs: AuditLogItem[];
+  siteSettings?: SiteSettingsItem;
 }
 
 type AdminTab = "overview" | "events" | "reconcile" | "simulator" | "audit";
@@ -230,6 +245,14 @@ export default function AdminDashboardClient() {
   // Print Document selector modal state
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [printEventId, setPrintEventId] = useState("");
+
+  // Contact Person (WhatsApp) settings modal state
+  const [showContactModal, setShowContactModal] = useState(false);
+  const [contactNameInput, setContactNameInput] = useState("");
+  const [contactWhatsappInput, setContactWhatsappInput] = useState("");
+  const [contactMessageInput, setContactMessageInput] = useState("");
+  const [savingContact, setSavingContact] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
 
   // Create Candidate form state
   const [candEventId, setCandEventId] = useState("");
@@ -382,6 +405,45 @@ export default function AdminDashboardClient() {
       setPrintEventId(data.events[0]?.id ?? "");
     }
     setShowPrintModal(true);
+  }
+
+  function openContactModal() {
+    const s = data?.siteSettings;
+    setContactNameInput(s?.contactName ?? "");
+    setContactWhatsappInput(s?.contactWhatsapp ?? "");
+    setContactMessageInput(s?.contactDefaultMessage ?? "");
+    setContactError(null);
+    setShowContactModal(true);
+  }
+
+  async function handleSaveContactSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingContact(true);
+    setContactError(null);
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contactName: contactNameInput,
+          contactWhatsapp: contactWhatsappInput,
+          contactDefaultMessage: contactMessageInput,
+        }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setContactError(json.error ?? "Gagal menyimpan pengaturan kontak.");
+        return;
+      }
+
+      setShowContactModal(false);
+      notify("ok", "Pengaturan Contact Person berhasil disimpan.");
+      await loadOverview();
+    } catch {
+      setContactError("Gangguan jaringan saat menyimpan pengaturan kontak.");
+    } finally {
+      setSavingContact(false);
+    }
   }
 
   function handleOpenPrintDocument(e: React.FormEvent) {
@@ -919,6 +981,14 @@ export default function AdminDashboardClient() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openContactModal}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Contact Person</span>
+            </button>
             <button
               type="button"
               onClick={openPrintModal}
@@ -3225,6 +3295,170 @@ export default function AdminDashboardClient() {
                         ? "Konfirmasi Batalkan"
                         : "Hapus Permanen"}
                     </span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Contact Person (WhatsApp) Settings Modal */}
+      {showContactModal && (() => {
+        const trimmedWa = contactWhatsappInput.trim();
+        const previewNormalized = trimmedWa
+          ? normalizeWhatsappNumber(trimmedWa)
+          : null;
+        const previewDisplay = previewNormalized
+          ? formatWhatsappDisplay(previewNormalized)
+          : null;
+        const previewUrl = previewNormalized
+          ? buildWhatsappUrl(
+              previewNormalized,
+              contactMessageInput.trim() ||
+                "Halo admin Votingin, saya membutuhkan bantuan terkait voting."
+            )
+          : null;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+            <div className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                    <MessageCircle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                      Pengaturan Situs
+                    </span>
+                    <h2 className="mt-0.5 text-lg font-bold text-slate-900">
+                      Contact Person (WhatsApp)
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Atur nomor WhatsApp bantuan yang tampil di halaman publik.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowContactModal(false)}
+                  className="rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  aria-label="Tutup pengaturan Contact Person"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleSaveContactSettings}
+                className="mt-5 space-y-4"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nama / Label Contact Person (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={100}
+                    value={contactNameInput}
+                    onChange={(e) => setContactNameInput(e.target.value)}
+                    placeholder="Contoh: Admin Votingin"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cyan-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Nomor WhatsApp
+                  </label>
+                  <input
+                    type="tel"
+                    value={contactWhatsappInput}
+                    onChange={(e) => setContactWhatsappInput(e.target.value)}
+                    placeholder="Contoh: 081234567890 atau 6281234567890"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs focus:border-cyan-600 focus:outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Nomor awalan <code className="font-mono">08...</code>{" "}
+                    otomatis diubah ke format internasional{" "}
+                    <code className="font-mono">628...</code>. Kosongkan jika
+                    ingin menonaktifkan tombol kontak.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Pesan Otomatis WhatsApp (Opsional)
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={300}
+                    value={contactMessageInput}
+                    onChange={(e) => setContactMessageInput(e.target.value)}
+                    placeholder="Halo admin Votingin, saya membutuhkan bantuan terkait voting."
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cyan-600 focus:outline-none"
+                  />
+                </div>
+
+                {trimmedWa && (
+                  <div
+                    className={`rounded-2xl border p-3.5 text-xs ${
+                      previewUrl
+                        ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+                        : "border-amber-200 bg-amber-50 text-amber-800"
+                    }`}
+                  >
+                    {previewUrl ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] font-medium text-emerald-700">
+                            Preview Nomor Terformat
+                          </div>
+                          <div className="font-mono font-bold text-slate-900">
+                            {previewDisplay}
+                          </div>
+                        </div>
+                        <a
+                          href={previewUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-700"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Test Chat WA</span>
+                        </a>
+                      </div>
+                    ) : (
+                      <span>
+                        Format nomor belum valid. Masukkan minimal 8–15 digit
+                        angka (misalnya 081234567890 atau 6281234567890).
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {contactError && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                    {contactError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    disabled={savingContact}
+                    onClick={() => setShowContactModal(false)}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingContact}
+                    className="rounded-xl bg-gradient-to-r from-[#1C3458] to-[#0E7490] px-5 py-2.5 text-xs font-semibold text-white transition hover:from-[#152845] hover:to-[#0891B2] disabled:opacity-60"
+                  >
+                    {savingContact ? "Menyimpan..." : "Simpan Pengaturan"}
                   </button>
                 </div>
               </form>
