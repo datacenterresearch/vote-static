@@ -7,6 +7,7 @@ import {
   verifyAdminPassword,
 } from "@/lib/admin-auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +36,23 @@ export async function POST(req: NextRequest) {
   }
 
   const password = typeof body.password === "string" ? body.password : "";
+  const captchaToken =
+    typeof body.captchaToken === "string" ? body.captchaToken.trim() : "";
   if (!process.env.ADMIN_PASSWORD) {
     return NextResponse.json(
       { error: "ADMIN_PASSWORD belum dikonfigurasi pada server." },
       { status: 500 }
+    );
+  }
+
+  const captchaResult = await verifyTurnstileToken({
+    token: captchaToken,
+    remoteIp: ip,
+  });
+  if (!captchaResult.ok) {
+    return NextResponse.json(
+      { error: captchaResult.error },
+      { status: captchaResult.statusCode }
     );
   }
 
