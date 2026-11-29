@@ -3,6 +3,7 @@ import { OrderStatus } from "@prisma/client";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { getTurnstileConfig } from "@/lib/turnstile";
 import { expireStaleOrders } from "@/lib/unique-code";
 import EventVotingClient, {
   PublicEventData,
@@ -83,6 +84,10 @@ export default async function EventSlugPage({
       })),
   };
 
+  const turnstileConfig = getTurnstileConfig();
+  const turnstileSiteKey =
+    turnstileConfig.status === "enabled" ? turnstileConfig.siteKey : null;
+
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
@@ -112,7 +117,10 @@ export default async function EventSlugPage({
       </header>
 
       <main className="flex-1">
-        <EventVotingClient initialEvent={publicEvent} />
+        <EventVotingClient
+          initialEvent={publicEvent}
+          turnstileSiteKey={turnstileSiteKey}
+        />
       </main>
     </div>
   );

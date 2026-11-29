@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 import {
   createVoteOrder,
   MAX_VOTE_QTY,
@@ -51,6 +52,8 @@ export async function POST(req: NextRequest) {
     typeof body.voteQty === "number"
       ? body.voteQty
       : Number.parseInt(String(body.voteQty ?? ""), 10);
+  const captchaToken =
+    typeof body.captchaToken === "string" ? body.captchaToken.trim() : "";
 
   if (
     !eventId ||
@@ -73,6 +76,17 @@ export async function POST(req: NextRequest) {
           "Jumlah point/vote harus bilangan bulat antara 1 hingga 10.000.",
       },
       { status: 400 }
+    );
+  }
+
+  const captchaResult = await verifyTurnstileToken({
+    token: captchaToken,
+    remoteIp: ip,
+  });
+  if (!captchaResult.ok) {
+    return NextResponse.json(
+      { error: captchaResult.error },
+      { status: captchaResult.statusCode }
     );
   }
 

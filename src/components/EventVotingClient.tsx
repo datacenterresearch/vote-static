@@ -11,12 +11,14 @@ import {
   MessageSquareHeart,
   Minus,
   Plus,
+  ShieldCheck,
   Sparkles,
   Trophy,
   UserCheck,
   Users,
   X,
 } from "lucide-react";
+import TurnstileWidget from "@/components/TurnstileWidget";
 import { formatDateTimeId, formatRupiah } from "@/lib/format";
 
 const VOTE_QTY_PRESETS = [1, 5, 10, 25, 50, 100];
@@ -92,8 +94,10 @@ function formatRemaining(ms: number): string {
 
 export default function EventVotingClient({
   initialEvent,
+  turnstileSiteKey = null,
 }: {
   initialEvent: PublicEventData;
+  turnstileSiteKey?: string | null;
 }) {
   const router = useRouter();
   const [event, setEvent] = useState<PublicEventData>(initialEvent);
@@ -108,6 +112,14 @@ export default function EventVotingClient({
   const customQtyInputRef = useRef<HTMLInputElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState<number>(0);
+  const captchaRequired = Boolean(turnstileSiteKey);
+
+  function resetCaptcha() {
+    setCaptchaToken(null);
+    setCaptchaResetKey((prev) => prev + 1);
+  }
 
   const parsedVoteQty = useMemo(() => {
     const trimmed = voteQtyInput.trim();
@@ -184,6 +196,12 @@ export default function EventVotingClient({
       setErrorMsg("Masukkan jumlah point antara 1 hingga 10.000.");
       return;
     }
+    if (captchaRequired && !captchaToken) {
+      setErrorMsg(
+        "Harap selesaikan verifikasi keamanan (CAPTCHA) terlebih dahulu."
+      );
+      return;
+    }
     setErrorMsg(null);
     setSubmitting(true);
 
@@ -200,6 +218,7 @@ export default function EventVotingClient({
           supportMessage: supportMessage.trim() || undefined,
           sessionKey,
           voteQty: parsedVoteQty,
+          captchaToken: captchaToken ?? undefined,
         }),
       });
 
@@ -210,12 +229,18 @@ export default function EventVotingClient({
 
       if (!res.ok || !data.order) {
         setErrorMsg(data.error ?? "Gagal membuat pesanan vote.");
+        if (captchaRequired) {
+          resetCaptcha();
+        }
         return;
       }
 
       router.push(`/pay/${data.order.id}`);
     } catch {
       setErrorMsg("Terjadi gangguan jaringan saat memproses pesanan.");
+      if (captchaRequired) {
+        resetCaptcha();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -473,6 +498,7 @@ export default function EventVotingClient({
                       setVoteQtyInput("1");
                       setIsCustomMode(false);
                       setSupportMessage("");
+                      resetCaptcha();
                       setSelectedCandidate(cand);
                     }}
                     className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#1C3458] to-[#0E7490] px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:from-[#152845] hover:to-[#0891B2] active:scale-[0.99] disabled:cursor-not-allowed disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-500"
@@ -545,7 +571,10 @@ export default function EventVotingClient({
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedCandidate(null)}
+                onClick={() => {
+                  resetCaptcha();
+                  setSelectedCandidate(null);
+                }}
                 className="rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
                 aria-label="Tutup modal"
               >
@@ -751,6 +780,36 @@ export default function EventVotingClient({
                 </p>
               </div>
 
+              {turnstileSiteKey && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                    <ShieldCheck className="h-4 w-4 text-cyan-700" />
+                    <span>Verifikasi Keamanan</span>
+                  </div>
+                  <TurnstileWidget
+                    siteKey={turnstileSiteKey}
+                    resetKey={captchaResetKey}
+                    action="vote_checkout"
+                    onVerify={(token) => {
+                      setCaptchaToken(token);
+                      setErrorMsg((prev) =>
+                        prev ===
+                        "Harap selesaikan verifikasi keamanan (CAPTCHA) terlebih dahulu."
+                          ? null
+                          : prev
+                      );
+                    }}
+                    onExpire={() => {
+                      setCaptchaToken(null);
+                    }}
+                    onError={(msg) => {
+                      setCaptchaToken(null);
+                      setErrorMsg(msg);
+                    }}
+                  />
+                </div>
+              )}
+
               {errorMsg && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
                   {errorMsg}
@@ -759,7 +818,11 @@ export default function EventVotingClient({
 
               <button
                 type="submit"
-                disabled={submitting || parsedVoteQty === null}
+                disabled={
+                  submitting ||
+                  parsedVoteQty === null ||
+                  (captchaRequired && !captchaToken)
+                }
                 className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#1C3458] to-[#0E7490] px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:from-[#152845] hover:to-[#0891B2] disabled:opacity-60"
               >
                 <CheckCircle2 className="h-4 w-4" />
