@@ -249,7 +249,10 @@ export default function EventVotingClient({
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       {/* Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-[#1C3458] text-white shadow-lg">
+      <section
+        id="ringkasan"
+        className="relative scroll-mt-20 overflow-hidden rounded-3xl border border-slate-200/80 bg-[#1C3458] text-white shadow-lg"
+      >
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-cyan-400/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-teal-400/15 blur-3xl" />
 
@@ -348,7 +351,7 @@ export default function EventVotingClient({
       </section>
 
       {/* Leaderboard / Blind Mode */}
-      <section className="mt-7">
+      <section id="klasemen" className="mt-7 scroll-mt-20">
         {event.isBlindMode ? (
           <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-amber-900 shadow-xs">
             <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
@@ -430,7 +433,7 @@ export default function EventVotingClient({
       </section>
 
       {/* Candidates Grid */}
-      <section className="mt-8">
+      <section id="kandidat" className="mt-8 scroll-mt-20">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
@@ -519,7 +522,7 @@ export default function EventVotingClient({
 
       {/* Support Messages Wall */}
       {event.recentMessages.length > 0 && (
-        <section className="mt-10">
+        <section id="pesan-semangat" className="mt-10 scroll-mt-20">
           <div className="mb-4 flex items-center gap-2">
             <MessageSquareHeart className="h-5 w-5 text-rose-500" />
             <h2 className="text-xl font-bold tracking-tight text-slate-900">

@@ -9,6 +9,7 @@ import {
 } from "@/lib/site-settings";
 import { buildWhatsappUrl } from "@/lib/whatsapp";
 import PayOrderClient, { PayOrderDetail } from "@/components/PayOrderClient";
+import ScrollToTopButton from "@/components/ScrollToTopButton";
 
 export const dynamic = "force-dynamic";
 
@@ -116,9 +117,21 @@ export default async function PayOrderPage({
       : null;
 
   return (
-    <PayOrderClient
-      initialOrder={initialOrder}
-      contactPerson={contactPerson}
-    />
+    <div className="flex min-h-screen flex-col">
+      <main className="flex-1">
+        <PayOrderClient
+          initialOrder={initialOrder}
+          contactPerson={contactPerson}
+        />
+      </main>
+
+      <footer id="site-footer" className="border-t border-slate-200/80 bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-5 text-center text-xs text-slate-500 sm:px-6 lg:px-8">
+          Copyright © 2026 Votingin
+        </div>
+      </footer>
+
+      <ScrollToTopButton footerId="site-footer" />
+    </div>
   );
 }

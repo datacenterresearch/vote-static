@@ -14,6 +14,8 @@ import {
 import { prisma } from "@/lib/prisma";
 import { formatDateTimeId, formatRupiah } from "@/lib/format";
 import { DEFAULT_CONTACT_NAME, getSiteSettings } from "@/lib/site-settings";
+import MobileSidebar, { type MobileNavItem } from "@/components/MobileSidebar";
+import ScrollToTopButton from "@/components/ScrollToTopButton";
 
 export const dynamic = "force-dynamic";
 
@@ -122,6 +124,16 @@ export default async function HomePage() {
   const contact = await contactPromise;
   const now = new Date();
 
+  const mobileNavItems: MobileNavItem[] = [
+    { href: "#event", label: "Event Aktif", icon: "calendar" },
+    { href: "#profil", label: "Profil", icon: "info" },
+    { href: "#cara-vote", label: "Cara Vote", icon: "list" },
+    { href: "#faq", label: "FAQ", icon: "help" },
+    ...(contact.whatsappUrl
+      ? [{ href: "#kontak", label: "Kontak", icon: "message" as const }]
+      : []),
+  ];
+
   function getEventStatus(startsAt: Date, endsAt: Date) {
     if (now < startsAt) {
       return {
@@ -186,6 +198,19 @@ export default async function HomePage() {
               </a>
             )}
           </nav>
+
+          <MobileSidebar
+            items={mobileNavItems}
+            contact={
+              contact.whatsappUrl
+                ? {
+                    name: contact.contactName || DEFAULT_CONTACT_NAME,
+                    displayPhone: contact.displayPhone,
+                    whatsappUrl: contact.whatsappUrl,
+                  }
+                : null
+            }
+          />
         </div>
       </header>
 
@@ -514,11 +539,13 @@ export default async function HomePage() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200/80 bg-white">
+      <footer id="site-footer" className="border-t border-slate-200/80 bg-white">
         <div className="mx-auto max-w-6xl px-4 py-6 text-center text-xs text-slate-500 sm:px-6 lg:px-8">
           Copyright © 2026 Votingin
         </div>
       </footer>
+
+      <ScrollToTopButton footerId="site-footer" />
     </div>
   );
 }
